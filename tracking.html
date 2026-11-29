@@ -31,6 +31,7 @@ button{border:0;border-radius:10px;background:var(--orange);color:#fff;font-weig
 .forgotlink{display:inline-block;margin-top:12px;color:var(--navy);font-size:13px;font-weight:700;text-decoration:underline;cursor:pointer}
 .resetbox{margin-top:14px;padding:16px;background:#f7f8fb;border:1px solid var(--line);border-radius:12px;max-width:560px}
 .resetbox form{display:flex;gap:10px;flex-wrap:wrap}.resetbox input{flex:1;min-width:190px}
+.adminpanel{margin-top:28px;padding:20px;border:1px solid #dce3ef;border-radius:14px;background:#fbfcff}.adminpanel h3{margin:0 0 8px;color:var(--navy)}.adminsection{margin-top:22px}.adminactions{display:flex;gap:8px;flex-wrap:wrap}.admininput{max-width:560px}.checkcell{width:38px;min-width:38px}.dangerbtn{background:#b42318}.mutednote{font-size:12px;color:var(--muted);line-height:1.5}
 @media(max-width:650px){.trackform{flex-direction:column}.staffgrid{grid-template-columns:1fr}.full{grid-column:auto}.hero{padding:55px 18px}.route{grid-template-columns:1fr auto 1fr}.route strong{font-size:12px}}
 </style>
 </head>
@@ -92,6 +93,32 @@ button{border:0;border-radius:10px;background:var(--orange);color:#fff;font-weig
    <div id="createMessage" class="notice" aria-live="polite"></div>
    <div class="toolbar"><h3>Recent shipments</h3><button id="refreshBtn" class="light smallbtn" type="button">Refresh list</button></div>
    <div class="tablewrap"><table><thead><tr><th>Tracking code</th><th>Route</th><th>Current status</th><th>Update status</th><th>Action</th></tr></thead><tbody id="shipmentRows"><tr><td colspan="5">Sign in to load shipments.</td></tr></tbody></table></div>
+
+   <section id="adminCentre" class="adminpanel hidden">
+    <h3>Babasu Admin Control Centre</h3>
+    <p class="sub">Administrator tools. Staff account creation in Supabase Auth is still done from the Supabase dashboard; this panel manages their Babasu access.</p>
+    <div class="adminsection">
+     <h3>Staff access management</h3>
+     <p class="mutednote">To add a staff member: first create their account in Supabase → Authentication → Users. Then paste their Auth User UID below and add their staff profile. Never share your service-role key.</p>
+     <form id="addStaffForm" class="trackform admininput">
+      <input id="newStaffUid" placeholder="Paste staff Auth User UID" autocomplete="off" required>
+      <button type="submit">Add staff profile</button>
+     </form>
+     <div id="staffAdminMessage" class="notice" aria-live="polite"></div>
+     <div class="tablewrap"><table><thead><tr><th>User ID</th><th>Role</th><th>Access</th><th>Actions</th></tr></thead><tbody id="staffAdminRows"><tr><td colspan="4">Loading staff...</td></tr></tbody></table></div>
+    </div>
+    <div class="adminsection">
+     <h3>Delivered shipment cleanup</h3>
+     <p class="mutednote">Only delivered shipments at least 90 days old appear here. Select records, download a CSV backup, then confirm permanent deletion. A backup is strongly recommended before deleting.</p>
+     <div class="adminactions">
+      <button id="refreshArchiveBtn" class="light smallbtn" type="button">Refresh eligible shipments</button>
+      <button id="exportArchiveBtn" class="secondary smallbtn" type="button">Download selected CSV</button>
+      <button id="deleteArchiveBtn" class="dangerbtn smallbtn" type="button">Delete selected permanently</button>
+     </div>
+     <div id="archiveMessage" class="notice" aria-live="polite"></div>
+     <div class="tablewrap"><table><thead><tr><th class="checkcell">Select</th><th>Tracking code</th><th>Route</th><th>Delivered status date</th></tr></thead><tbody id="archiveRows"><tr><td colspan="4">Refresh to load eligible shipments.</td></tr></tbody></table></div>
+    </div>
+   </section>
   </div>
  </section>
 </main>
@@ -140,6 +167,110 @@ el("trackForm").addEventListener("submit",async e=>{
  }catch(err){message("trackMessage",err.message||"Unable to check this code right now.","error");}
  finally{el("trackBtn").disabled=false;}
 });
+let currentProfile = null;
+let eligibleArchiveRows = [];
+let lastExportedArchiveIds = [];
+
+function escapeHtml(value){
+ return String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+}
+function csvCell(value){
+ const textValue = String(value ?? "");
+ return '"' + textValue.replace(/"/g,'""') + '"';
+}
+function selectedArchiveIds(){
+ return [...document.querySelectorAll(".archive-check:checked")].map(x=>x.value);
+}
+async function loadStaffProfiles(){
+ const {data,error}=await db.from("staff_profiles").select("user_id,role,active,created_at").order("created_at",{ascending:true});
+ if(error){message("staffAdminMessage",error.message,"error");return;}
+ el("staffAdminRows").innerHTML=data.length?data.map(p=>`<tr>
+  <td><code>${escapeHtml(p.user_id)}</code></td>
+  <td>${escapeHtml(p.role)}</td>
+  <td>${p.active?"Active":"Deactivated"}</td>
+  <td><div class="adminactions">
+   <button class="smallbtn light" type="button" onclick="changeStaffRole('${p.user_id}','${p.role==="admin"?"staff":"admin"}')">${p.role==="admin"?"Make staff":"Make admin"}</button>
+   <button class="smallbtn ${p.active?"dangerbtn":"secondary"}" type="button" onclick="changeStaffActive('${p.user_id}',${!p.active})">${p.active?"Deactivate":"Activate"}</button>
+  </div></td></tr>`).join(""):'<tr><td colspan="4">No staff profiles found.</td></tr>';
+}
+window.changeStaffRole=async(userId,role)=>{
+ if(!currentProfile || currentProfile.role!=="admin") return;
+ if(userId===currentProfile.user_id && role!=="admin"){
+  message("staffAdminMessage","You cannot remove your own administrator role here. Assign another administrator first.","error");return;
+ }
+ if(!confirm(`Change this account's role to ${role}?`)) return;
+ const {error}=await db.from("staff_profiles").update({role}).eq("user_id",userId);
+ if(error){message("staffAdminMessage",error.message,"error");return;}
+ message("staffAdminMessage","Staff role updated.","success");loadStaffProfiles();
+};
+window.changeStaffActive=async(userId,active)=>{
+ if(!currentProfile || currentProfile.role!=="admin") return;
+ if(userId===currentProfile.user_id && !active){
+  message("staffAdminMessage","You cannot deactivate your own administrator account here.","error");return;
+ }
+ if(!confirm(`${active?"Activate":"Deactivate"} this staff account?`)) return;
+ const {error}=await db.from("staff_profiles").update({active}).eq("user_id",userId);
+ if(error){message("staffAdminMessage",error.message,"error");return;}
+ message("staffAdminMessage",`Staff account ${active?"activated":"deactivated"}.`,"success");loadStaffProfiles();
+};
+el("addStaffForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ if(!currentProfile || currentProfile.role!=="admin") return;
+ const userId=el("newStaffUid").value.trim();
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)){
+  message("staffAdminMessage","That does not look like a valid Auth User UID.","error");return;
+ }
+ const {error}=await db.from("staff_profiles").insert({user_id:userId,role:"staff",active:true});
+ if(error){message("staffAdminMessage",error.message,"error");return;}
+ el("newStaffUid").value="";message("staffAdminMessage","Staff profile added. They can now sign in with their Auth account.","success");loadStaffProfiles();
+});
+async function loadEligibleArchive(){
+ message("archiveMessage","Loading delivered shipments older than 90 days...");
+ const cutoff=new Date(Date.now()-90*24*60*60*1000).toISOString();
+ const {data,error}=await db.from("shipments")
+  .select("id,tracking_code,sender_name,receiver_name,receiver_phone,parcel_description,pickup_location,destination,status,created_at,updated_at")
+  .eq("status","delivered")
+  .or(`updated_at.lt.${cutoff},and(updated_at.is.null,created_at.lt.${cutoff})`)
+  .order("updated_at",{ascending:true})
+  .limit(500);
+ if(error){message("archiveMessage",error.message,"error");return;}
+ eligibleArchiveRows=data||[];
+ el("archiveRows").innerHTML=eligibleArchiveRows.length?eligibleArchiveRows.map(s=>`<tr>
+  <td><input class="archive-check" type="checkbox" value="${escapeHtml(s.id)}" aria-label="Select ${escapeHtml(s.tracking_code)}"></td>
+  <td><strong>${escapeHtml(s.tracking_code)}</strong></td>
+  <td>${escapeHtml(s.pickup_location)} → ${escapeHtml(s.destination)}</td>
+  <td>${escapeHtml(dateText(s.updated_at||s.created_at))}</td></tr>`).join(""):'<tr><td colspan="4">No delivered shipments older than 90 days.</td></tr>';
+ message("archiveMessage",`${eligibleArchiveRows.length} eligible shipment(s) loaded. Nothing has been deleted.`, "success");
+}
+el("refreshArchiveBtn").addEventListener("click",loadEligibleArchive);
+el("exportArchiveBtn").addEventListener("click",()=>{
+ const ids=selectedArchiveIds();
+ if(!ids.length){message("archiveMessage","Select at least one shipment first.","error");return;}
+ const rows=eligibleArchiveRows.filter(s=>ids.includes(s.id));
+ const columns=["id","tracking_code","sender_name","receiver_name","receiver_phone","parcel_description","pickup_location","destination","status","created_at","updated_at"];
+ const csv=[columns.join(","),...rows.map(s=>columns.map(k=>csvCell(s[k])).join(","))].join("\r\n");
+ lastExportedArchiveIds=ids.slice();
+ const blob=new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8;"});
+ const url=URL.createObjectURL(blob);const a=document.createElement("a");
+ a.href=url;a.download=`babasu-delivered-backup-${new Date().toISOString().slice(0,10)}.csv`;
+ document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+ message("archiveMessage",`CSV backup downloaded for ${rows.length} selected shipment(s).`, "success");
+});
+el("deleteArchiveBtn").addEventListener("click",async()=>{
+ const ids=selectedArchiveIds();
+ if(!ids.length){message("archiveMessage","Select at least one shipment first.","error");return;}
+ if(!ids.every(id=>lastExportedArchiveIds.includes(id))){
+  message("archiveMessage","Download the CSV backup for these exact selected shipments before deleting them.","error");return;
+ }
+ const backupPrompt="Have you downloaded and checked the CSV backup for these selected shipments?";
+ if(!confirm(`${backupPrompt}\n\nThis permanently deletes ${ids.length} shipment(s) and their shipment-event history. Continue?`)) return;
+ if(!confirm("Final confirmation: permanently delete the selected eligible delivered shipments?")) return;
+ const {data,error}=await db.rpc("admin_delete_old_delivered_shipments",{p_shipment_ids:ids});
+ if(error){message("archiveMessage",error.message,"error");return;}
+ message("archiveMessage",`${data} eligible shipment(s) permanently deleted.`, "success");
+ await loadEligibleArchive();await loadShipments();
+});
+
 async function loadShipments(){
  if(!db)return;
  const {data,error}=await db.from("shipments").select("id,tracking_code,pickup_location,destination,status,created_at").order("created_at",{ascending:false}).limit(50);
@@ -162,8 +293,19 @@ el("loginForm").addEventListener("submit",async e=>{
  e.preventDefault(); if(!db){message("staffMessage","Connect Supabase before staff login.","error");return;}
  const {data,error}=await db.auth.signInWithPassword({email:el("staffEmail").value,password:el("staffPassword").value});
  if(error){message("staffMessage",error.message,"error");return;}
- el("loginForm").classList.add("hidden");el("dashboard").classList.remove("hidden");
- el("staffWelcome").textContent="Signed in: "+(data.user.email||"Authorized staff");
+ const {data:profile,error:profileError}=await db.from("staff_profiles").select("user_id,role,active").eq("user_id",data.user.id).maybeSingle();
+ if(profileError || !profile || !profile.active){
+  await db.auth.signOut();
+  message("staffMessage",profileError?profileError.message:"This account is not currently authorised for Babasu staff access. Contact the administrator.","error");return;
+ }
+ currentProfile=profile;
+ el("loginForm").classList.add("hidden");el("forgotToggle").classList.add("hidden");el("forgotBox").classList.add("hidden");el("dashboard").classList.remove("hidden");
+ el("staffWelcome").textContent=(profile.role==="admin"?"Administrator: ":"Staff: ")+(data.user.email||"Authorized user");
+ if(profile.role==="admin"){
+  el("adminCentre").classList.remove("hidden");
+  loadStaffProfiles();
+  loadEligibleArchive();
+ }
  message("staffMessage","Login successful.","success");loadShipments();
 });
 
@@ -187,7 +329,7 @@ el("forgotForm").addEventListener("submit",async e=>{
  finally{el("recoveryBtn").disabled=false;}
 });
 
-el("logoutBtn").addEventListener("click",async()=>{await db.auth.signOut();el("dashboard").classList.add("hidden");el("loginForm").classList.remove("hidden");message("staffMessage","You have logged out.");});
+el("logoutBtn").addEventListener("click",async()=>{await db.auth.signOut();currentProfile=null;eligibleArchiveRows=[];el("adminCentre").classList.add("hidden");el("dashboard").classList.add("hidden");el("loginForm").classList.remove("hidden");el("forgotToggle").classList.remove("hidden");message("staffMessage","You have logged out.");});
 el("refreshBtn").addEventListener("click",loadShipments);
 el("shipmentForm").addEventListener("submit",async e=>{
  e.preventDefault(); if(!db)return;
