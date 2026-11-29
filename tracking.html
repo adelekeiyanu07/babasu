@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Babasu Logistics | Shipment Tracking</title>
+<meta name="description" content="Track your Babasu Logistics shipment or access the secure staff shipment desk.">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--navy:#101a36;--navy2:#18264b;--orange:#f47721;--cream:#f7f8fb;--ink:#172033;--muted:#68738a;--line:#e5e9f1;--white:#fff;--green:#16845b;--red:#b42318}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,Arial,sans-serif;background:var(--cream);color:var(--ink)}
+header{background:linear-gradient(115deg,#101a36,#243765);color:#fff;padding:22px max(5vw,20px);display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.brand{font-size:20px;font-weight:900;letter-spacing:.5px}.brand span{color:#ff8b3d}.tag{font-size:11px;color:#d4dbee;letter-spacing:2px;text-transform:uppercase;margin-top:5px}
+nav{display:flex;gap:10px;flex-wrap:wrap}nav a{color:#fff;text-decoration:none;font-size:13px;padding:10px 13px;border:1px solid #ffffff35;border-radius:30px}
+.hero{padding:65px 20px 58px;text-align:center;color:white;background:linear-gradient(100deg,#101a36eF,#172b54df),url('https://images.unsplash.com/photo-1494412519320-aa613dfb7738?auto=format&fit=crop&w=1800&q=85') center/cover}
+.hero .eyebrow{color:#ffad76;font-size:11px;letter-spacing:3px;font-weight:800}.hero h1{font-size:clamp(34px,6vw,58px);line-height:1.04;max-width:850px;margin:16px auto}.hero p{max-width:620px;margin:0 auto;color:#e0e6f2;line-height:1.7}
+main{max-width:1100px;margin:-22px auto 70px;padding:0 18px;position:relative}.panel{background:#fff;border:1px solid var(--line);border-radius:18px;padding:clamp(22px,4vw,38px);box-shadow:0 18px 55px #14213d0b;margin-bottom:22px}
+.panel h2{margin:0 0 9px;font-size:24px;color:var(--navy)}.sub{color:var(--muted);font-size:14px;line-height:1.6;margin:0 0 22px}
+.trackform{display:flex;gap:10px;max-width:760px}.trackform input{flex:1}
+input,select,textarea{width:100%;padding:14px 15px;border:1px solid #d8deea;border-radius:10px;background:#fff;font:inherit;color:var(--ink);outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--orange);box-shadow:0 0 0 3px #f477211a}
+button{border:0;border-radius:10px;background:var(--orange);color:#fff;font-weight:800;padding:14px 20px;font:inherit;cursor:pointer}button:hover{filter:brightness(.96)}button.secondary{background:var(--navy)}button.light{background:#eef1f7;color:var(--navy)}button:disabled{opacity:.55;cursor:not-allowed}
+.notice{font-size:13px;margin-top:13px;color:var(--muted)}.error{color:var(--red)}.success{color:var(--green)}
+.result{display:none;margin-top:24px;border:1px solid var(--line);border-radius:14px;padding:22px;background:#fbfcff}
+.resulttop{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}.code{font-weight:900;color:var(--navy);letter-spacing:1px}.statuspill{background:#e8f7f0;color:#11734e;border-radius:30px;padding:8px 12px;font-size:12px;font-weight:800}
+.route{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;margin:22px 0;padding:18px;background:#f5f7fb;border-radius:12px}.route small{display:block;color:var(--muted);font-size:10px;letter-spacing:1px;text-transform:uppercase;margin-bottom:6px}.route strong{font-size:15px}.route .arrow{color:var(--orange);font-size:22px}
+.timeline{margin-top:24px}.event{display:flex;gap:14px;position:relative;padding-bottom:21px}.event:not(:last-child):before{content:"";position:absolute;left:8px;top:18px;bottom:0;width:2px;background:#e1e6ef}.dot{width:18px;height:18px;flex:0 0 18px;border-radius:50%;background:#d9deea;border:4px solid #fff;box-shadow:0 0 0 1px #d9deea;z-index:1}.event.done .dot{background:var(--orange);box-shadow:0 0 0 1px var(--orange)}.event strong{display:block;font-size:14px}.event small{color:var(--muted);font-size:12px}
+.staffgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.full{grid-column:1/-1}.hidden{display:none!important}.toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0 18px}
+.tablewrap{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:680px}th,td{text-align:left;padding:13px 12px;border-bottom:1px solid var(--line);font-size:13px}th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.8px}
+.statusselect{padding:9px;min-width:170px}.smallbtn{padding:9px 12px;font-size:12px}.foot{text-align:center;padding:26px;color:#7c879b;font-size:12px}
+@media(max-width:650px){.trackform{flex-direction:column}.staffgrid{grid-template-columns:1fr}.full{grid-column:auto}.hero{padding:55px 18px}.route{grid-template-columns:1fr auto 1fr}.route strong{font-size:12px}}
+</style>
+</head>
+<body>
+<header>
+ <div><div class="brand">BABASU <span>LOGISTICS</span></div><div class="tag">Your Navigator in the World of Trade</div></div>
+ <nav><a href="#track">Track Shipment</a><a href="#staff">Staff Portal</a></nav>
+</header>
+<section class="hero">
+ <div class="eyebrow">RELIABLE • RESPONSIVE • CONNECTED</div>
+ <h1>Your shipment.<br>One tracking code away.</h1>
+ <p>Get a clear update on your Babasu Logistics shipment, from registration to final delivery.</p>
+</section>
+<main>
+ <section class="panel" id="track">
+  <h2>Track your shipment</h2>
+  <p class="sub">Enter the tracking code shared with you by Babasu Logistics. Your latest shipment status and progress will appear below.</p>
+  <form id="trackForm" class="trackform">
+   <input id="trackingCode" placeholder="Example: BAB-2026-123456" autocomplete="off" required>
+   <button id="trackBtn" type="submit">Track Shipment</button>
+  </form>
+  <div id="trackMessage" class="notice" aria-live="polite"></div>
+  <div id="trackResult" class="result">
+   <div class="resulttop"><div><div class="notice">TRACKING NUMBER</div><div class="code" id="resultCode"></div></div><div class="statuspill" id="resultStatus"></div></div>
+   <div class="route"><div><small>Pickup</small><strong id="resultPickup"></strong></div><div class="arrow">→</div><div><small>Destination</small><strong id="resultDestination"></strong></div></div>
+   <div class="notice" id="resultUpdated"></div>
+   <div class="timeline" id="resultTimeline"></div>
+  </div>
+ </section>
+
+ <section class="panel" id="staff">
+  <h2>Staff shipment desk</h2>
+  <p class="sub">Authorized Babasu Logistics staff can sign in to register shipments and update delivery progress.</p>
+  <div id="configWarning" class="notice error hidden">The database connection has not been configured yet. Add your Supabase Project URL and anon key in this file, then publish it.</div>
+  <form id="loginForm" class="trackform">
+   <input id="staffEmail" type="email" placeholder="Staff email" required>
+   <input id="staffPassword" type="password" placeholder="Password" required>
+   <button type="submit">Staff Login</button>
+  </form>
+  <div id="staffMessage" class="notice" aria-live="polite"></div>
+  <div id="dashboard" class="hidden">
+   <div class="toolbar"><strong id="staffWelcome">Staff dashboard</strong><button id="logoutBtn" class="light smallbtn" type="button">Log out</button></div>
+   <h3>Register a new shipment</h3>
+   <form id="shipmentForm" class="staffgrid">
+    <input name="sender_name" placeholder="Sender name" required>
+    <input name="receiver_name" placeholder="Receiver name" required>
+    <input name="receiver_phone" placeholder="Receiver phone (staff only)" required>
+    <input name="parcel_description" placeholder="Parcel description (optional)">
+    <input name="pickup_location" placeholder="Pickup location" required>
+    <input name="destination" placeholder="Destination" required>
+    <div class="full"><button type="submit">Create Shipment & Generate Code</button></div>
+   </form>
+   <div id="createMessage" class="notice" aria-live="polite"></div>
+   <div class="toolbar"><h3>Recent shipments</h3><button id="refreshBtn" class="light smallbtn" type="button">Refresh list</button></div>
+   <div class="tablewrap"><table><thead><tr><th>Tracking code</th><th>Route</th><th>Current status</th><th>Update status</th><th>Action</th></tr></thead><tbody id="shipmentRows"><tr><td colspan="5">Sign in to load shipments.</td></tr></tbody></table></div>
+  </div>
+ </section>
+</main>
+<footer class="foot">© <span id="year"></span> Babasu Logistics. All rights reserved.</footer>
+<script>
+const SUPABASE_URL = "https://mfonnfkqsxqakkubkmhw.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_CIPk6Zvg5IWN1RxAgeF2IQ_2IjbFKNb";
+const configured = SUPABASE_URL.startsWith("https://") && !SUPABASE_URL.includes("YOUR_") && SUPABASE_ANON_KEY.length > 30 && !SUPABASE_ANON_KEY.includes("YOUR_");
+const db = configured && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+const labels = {
+ booked:"Booked", picked_up:"Picked Up", in_transit:"In Transit",
+ arrived_at_hub:"Arrived at Destination Hub", out_for_delivery:"Out for Delivery", delivered:"Delivered"
+};
+const statusOrder = Object.keys(labels);
+const el = id => document.getElementById(id);
+el("year").textContent = new Date().getFullYear();
+if(!configured) el("configWarning").classList.remove("hidden");
+function message(id,text,kind=""){el(id).textContent=text;el(id).className="notice "+kind;}
+function dateText(value){return value ? new Date(value).toLocaleString() : "Not available";}
+function makeCode(){
+ const bytes = new Uint32Array(1); crypto.getRandomValues(bytes);
+ return "BAB-"+new Date().getFullYear()+"-"+String(bytes[0] % 1000000).padStart(6,"0");
+}
+el("trackForm").addEventListener("submit",async e=>{
+ e.preventDefault(); el("trackResult").style.display="none";
+ const code=el("trackingCode").value.trim().toUpperCase();
+ if(!db){message("trackMessage","Tracking is not connected yet. Please contact Babasu Logistics for an update.","error");return;}
+ el("trackBtn").disabled=true; message("trackMessage","Checking your tracking code...");
+ try{
+  const {data,error}=await db.rpc("track_shipment",{p_tracking_code:code});
+  if(error) throw error;
+  if(!data || !data.found){message("trackMessage","We couldn't find that tracking code. Check the code and try again.","error");return;}
+  el("resultCode").textContent=data.tracking_code;
+  el("resultStatus").textContent=labels[data.status]||data.status;
+  el("resultPickup").textContent=data.pickup_location;
+  el("resultDestination").textContent=data.destination;
+  el("resultUpdated").textContent="Last updated: "+dateText(data.updated_at);
+  const events=Array.isArray(data.events)?data.events:[];
+  const currentIndex=statusOrder.indexOf(data.status);
+  el("resultTimeline").innerHTML=statusOrder.map((s,i)=>{
+   const event=events.find(x=>x.status===s);
+   const done=i<=currentIndex;
+   return `<div class="event ${done?"done":""}"><span class="dot"></span><div><strong>${labels[s]}</strong><small>${event?dateText(event.created_at):(done?"Completed":"Awaiting update")}</small></div></div>`;
+  }).join("");
+  el("trackResult").style.display="block"; message("trackMessage","");
+ }catch(err){message("trackMessage",err.message||"Unable to check this code right now.","error");}
+ finally{el("trackBtn").disabled=false;}
+});
+async function loadShipments(){
+ if(!db)return;
+ const {data,error}=await db.from("shipments").select("id,tracking_code,pickup_location,destination,status,created_at").order("created_at",{ascending:false}).limit(50);
+ if(error){message("staffMessage",error.message,"error");return;}
+ el("shipmentRows").innerHTML=data.length?data.map(s=>`<tr>
+ <td><strong>${s.tracking_code}</strong></td><td>${s.pickup_location} → ${s.destination}</td><td>${labels[s.status]||s.status}</td>
+ <td><select class="statusselect" id="status-${s.id}">${statusOrder.map(x=>`<option value="${x}" ${x===s.status?"selected":""}>${labels[x]}</option>`).join("")}</select></td>
+ <td><button class="smallbtn" type="button" onclick="updateStatus('${s.id}')">Save</button></td></tr>`).join(""):'<tr><td colspan="5">No shipments registered yet.</td></tr>';
+}
+window.updateStatus=async id=>{
+ const next=el("status-"+id).value;
+ const {error}=await db.from("shipments").update({status:next,updated_at:new Date().toISOString()}).eq("id",id);
+ if(error){message("staffMessage",error.message,"error");return;}
+ const {error:eventError}=await db.from("shipment_events").insert({shipment_id:id,status:next});
+ if(eventError){message("staffMessage","Status saved, but event history could not be added: "+eventError.message,"error");}
+ else message("staffMessage","Shipment status updated successfully.","success");
+ loadShipments();
+};
+el("loginForm").addEventListener("submit",async e=>{
+ e.preventDefault(); if(!db){message("staffMessage","Connect Supabase before staff login.","error");return;}
+ const {data,error}=await db.auth.signInWithPassword({email:el("staffEmail").value,password:el("staffPassword").value});
+ if(error){message("staffMessage",error.message,"error");return;}
+ el("loginForm").classList.add("hidden");el("dashboard").classList.remove("hidden");
+ el("staffWelcome").textContent="Signed in: "+(data.user.email||"Authorized staff");
+ message("staffMessage","Login successful.","success");loadShipments();
+});
+el("logoutBtn").addEventListener("click",async()=>{await db.auth.signOut();el("dashboard").classList.add("hidden");el("loginForm").classList.remove("hidden");message("staffMessage","You have logged out.");});
+el("refreshBtn").addEventListener("click",loadShipments);
+el("shipmentForm").addEventListener("submit",async e=>{
+ e.preventDefault(); if(!db)return;
+ const form=new FormData(e.target); let code=makeCode();
+ const payload={tracking_code:code,sender_name:form.get("sender_name"),receiver_name:form.get("receiver_name"),receiver_phone:form.get("receiver_phone"),parcel_description:form.get("parcel_description"),pickup_location:form.get("pickup_location"),destination:form.get("destination"),status:"booked"};
+ let result=await db.from("shipments").insert(payload).select("id,tracking_code").single();
+ if(result.error && result.error.code==="23505"){code=makeCode();payload.tracking_code=code;result=await db.from("shipments").insert(payload).select("id,tracking_code").single();}
+ if(result.error){message("createMessage",result.error.message,"error");return;}
+ const {error:eventError}=await db.from("shipment_events").insert({shipment_id:result.data.id,status:"booked"});
+ e.target.reset();
+ message("createMessage",eventError?"Shipment created with code "+result.data.tracking_code+". Event history could not be added.":"Shipment created. Tracking code: "+result.data.tracking_code,eventError?"error":"success");
+ loadShipments();
+});
+</script>
+</body></html>
